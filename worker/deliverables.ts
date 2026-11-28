@@ -154,6 +154,7 @@ export async function handleGenerateDeliverable(
   ]);
 
   return streamClaude(params, env, deps.makeClient ?? defaultClient, deps.keepaliveMs ?? KEEPALIVE_MS, `${kind} deliverable`, {
+    meter: { kind: "deliverable", tool: kind, conversationId: convo.id },
     forwardText: false,
     async beforeDone({ text, stopReason }) {
       if (stopReason === "refusal") throw new UserFacingError("I can't make that one — try rewording what's in the trip.");
@@ -266,6 +267,7 @@ export async function handleReviseDeliverable(request: Request, env: Env, id: st
   ]);
 
   return streamClaude(params, env, deps.makeClient ?? defaultClient, deps.keepaliveMs ?? KEEPALIVE_MS, `${kind} revise`, {
+    meter: { kind: "deliverable", tool: `revise-${kind}`, conversationId: convo.id },
     forwardText: false,
     async beforeDone({ text, stopReason }) {
       if (stopReason === "refusal") throw new UserFacingError("I can't make that change — try wording it another way.");

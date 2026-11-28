@@ -22,6 +22,7 @@ import { splitDraft } from "../shared/sections";
 import { BRAINS } from "./brains";
 import { defaultImageClient, IMAGE_MODEL, ImageError, type ImageClient, type InlineImage } from "./gemini";
 import * as store from "./store";
+import { quietly, recordUsage } from "./usage";
 
 export interface ImageDeps {
   now?: () => number;
@@ -389,6 +390,16 @@ async function generate(request: Request, env: Env, now: number, makeClient: (en
       await env.IMAGES.delete(key(id));
       throw err;
     });
+  // Also in the cost log, which keeps the row after the picture, its post or its trip is deleted.
+  await quietly(
+    "image",
+    recordUsage(
+      env.DB,
+      { kind: "image", tool: document ? "document" : "gallery", conversationId: owner.type === "trip" ? owner.id : null },
+      { model: IMAGE_MODEL, costUsd: IMAGE_COST_USD },
+      now,
+    ),
+  );
   return Response.json(meta, { status: 201 });
 }
 

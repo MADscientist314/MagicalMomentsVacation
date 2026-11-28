@@ -6,7 +6,8 @@ import { MAX_MESSAGE } from "../shared/conversations";
 import { applyPriceProvenance, numbersIn, validateDeliverable, type OptionPrice, type Proposal } from "../shared/deliverables";
 import { findSensitive, maskContacts, redactSensitive, SENSITIVE_MESSAGES } from "../shared/guard";
 import { MAX_QUOTE_IMAGES, MAX_QUOTE_IMAGE_BYTES, MAX_QUOTE_TOTAL_BYTES, NO_TEXT, QUOTE_IMAGE_TYPES, type QuoteImageType } from "../shared/quotes";
-import { baseParams, defaultClient, type ClaudeClient } from "./claude";
+import { baseParams, defaultClient, usageOf, type ClaudeClient } from "./claude";
+import { quietly, recordUsage } from "./usage";
 import { checkBreakdowns } from "./deliverables";
 import { buildDeliverableSystem } from "./prompt";
 
@@ -53,13 +54,19 @@ async function readJson(request: Request): Promise<Record<string, unknown> | nul
 }
 
 /** Claude's whole reply as text (these calls are short, so nothing is streamed to the browser). */
-async function ask(params: BetaMessageStreamParams, env: Env, deps: QuoteDeps): Promise<{ text: string; stopReason: string }> {
+async function ask(
+  params: BetaMessageStreamParams,
+  env: Env,
+  deps: QuoteDeps,
+  tool: "quote-read" | "quote-lines",
+): Promise<{ text: string; stopReason: string }> {
   const client = (deps.makeClient ?? defaultClient)(env);
   const stream = client.beta.messages.stream(params);
   for await (const _ of stream) {
     // Only the final message matters here.
   }
   const final = await stream.finalMessage();
+  await quietly(tool, recordUsage(env.DB, { kind: "quote", tool }, { model: final.model ?? params.model, usage: usageOf(final) }, Date.now()));
   const text = final.content.map((b) => (b.type === "text" ? b.text : "")).join("");
   return { text, stopReason: final.stop_reason ?? "end_turn" };
 }
@@ -93,6 +100,7 @@ export async function handleReadImage(request: Request, env: Env, deps: QuoteDep
       }),
       env,
       deps,
+      "quote-read",
     );
   } catch (err) {
     console.error("read-image failed:", err instanceof Error ? err.name : typeof err);
@@ -149,6 +157,7 @@ export async function handleQuoteLines(request: Request, env: Env, deps: QuoteDe
       }),
       env,
       deps,
+      "quote-lines",
     );
   } catch (err) {
     console.error("quote-lines failed:", err instanceof Error ? err.name : typeof err);

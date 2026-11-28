@@ -89,5 +89,5 @@ export async function handleDraft(
     output_config: { effort: tool.effort },
     tools: tool.webSearch ? [WEB_SEARCH] : undefined,
   });
-  return streamClaude(params, env, makeClient, keepaliveMs, `draft (${req.tool})`);
+  return streamClaude(params, env, makeClient, keepaliveMs, `draft (${req.tool})`, { meter: { kind: "draft", tool: req.tool } });
 }
