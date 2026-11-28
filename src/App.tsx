@@ -1,7 +1,10 @@
 import { useEffect, useState } from "react";
 import { TOOLS } from "../shared/tools";
 import { parseRoute } from "./lib/route";
-import { checkSession, signOut } from "./lib/session";
+import { SignInAgain } from "./components/SignInAgain";
+import { onSignInNeeded } from "./lib/reauth";
+import { checkSession, signOut, type SessionCheck } from "./lib/session";
+import { dropAllUnsaved } from "./lib/unsavedEdits";
 import { ChatPage } from "./pages/ChatPage";
 import { Home } from "./pages/Home";
 import { ImagesPage } from "./pages/ImagesPage";
@@ -25,15 +28,59 @@ function useHash(): string {
 }
 
 export default function App() {
-  const [signedIn, setSignedIn] = useState<boolean | null>(null);
+  const [session, setSession] = useState<SessionCheck | null>(null);
+  // Set while the sign-in box is up over the page; calling it lets the waiting requests go again.
+  const [signedBackIn, setSignedBackIn] = useState<(() => void) | null>(null);
   const route = parseRoute(useHash());
 
-  useEffect(() => {
-    void checkSession().then(setSignedIn);
-  }, []);
+  const check = () => {
+    setSession(null);
+    void checkSession().then(setSession);
+  };
+  useEffect(check, []);
 
-  if (signedIn === null) return null;
-  if (!signedIn) return <LoginPage onSignedIn={() => setSignedIn(true)} />;
+  // Signed out in the middle of something: ask on top of the page, so nothing she typed goes anywhere.
+  useEffect(() => {
+    if (session !== "in") return;
+    onSignInNeeded(() => new Promise<void>((resolve) => setSignedBackIn(() => resolve)));
+    return () => onSignInNeeded(null);
+  }, [session]);
+
+  if (session === null) return null;
+  if (session === "unreachable") {
+    return (
+      <main className="page login">
+        <div className="card">
+          <h2>Couldn't reach the assistant</h2>
+          <p>Check the internet connection, then try again. Nothing has been lost.</p>
+          <button type="button" className="btn-primary" onClick={check}>
+            Try again
+          </button>
+        </div>
+      </main>
+    );
+  }
+  if (session === "out") return <LoginPage onSignedIn={() => setSession("in")} />;
+  return (
+    <>
+      {page(route, async () => {
+        await signOut();
+        dropAllUnsaved();
+        setSession("out");
+      })}
+      {signedBackIn && (
+        <SignInAgain
+          onSignedIn={() => {
+            signedBackIn();
+            setSignedBackIn(null);
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+function page(route: ReturnType<typeof parseRoute>, onSignOut: () => Promise<void>) {
   switch (route.page) {
     case "trips":
       return <TripsPage tab={route.tab ?? "all"} />;
@@ -48,13 +95,6 @@ export default function App() {
     case "tool":
       return <ToolPage key={route.tool} tool={TOOLS[route.tool]} />;
     default:
-      return (
-        <Home
-          onSignOut={async () => {
-            await signOut();
-            setSignedIn(false);
-          }}
-        />
-      );
+      return <Home onSignOut={onSignOut} />;
   }
 }

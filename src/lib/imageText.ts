@@ -3,6 +3,7 @@
 // if it's tall, cut into overlapping slices first, so small print stays readable. Nothing is saved.
 import { MAX_QUOTE_IMAGES, MAX_QUOTE_IMAGE_BYTES, MAX_QUOTE_TOTAL_BYTES, QUOTE_TILE_PX } from "../../shared/quotes";
 import { renderPdfPages } from "./pdfText";
+import { apiFetch } from "./reauth";
 
 export class ImageReadError extends Error {}
 
@@ -97,7 +98,7 @@ export async function slicesOf(source: CanvasImageSource, width: number, height:
 
 /** Sends slices to be read; the text that comes back has card, SSN and passport numbers taken out. */
 export async function readSlices(slices: string[]): Promise<string> {
-  const res = await fetch("/api/read-image", {
+  const res = await apiFetch("/api/read-image", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ images: slices.map((data) => ({ type: "image/jpeg", data })) }),

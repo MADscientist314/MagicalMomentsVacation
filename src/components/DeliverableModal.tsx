@@ -18,6 +18,7 @@ import { fetchImage, getDeliverable, saveDeliverableEdit, shareDeliverable, stop
 import { copyText } from "../lib/clipboard";
 import { downloadName, missingPrices } from "../lib/deliverableFiles";
 import { saveBlob } from "../lib/download";
+import { dropUnsaved, keepUnsaved, readUnsaved } from "../lib/unsavedEdits";
 import { DataEditor } from "./DataEditor";
 import { DocumentPictures } from "./DocumentPictures";
 import { ReviseBox } from "./ReviseBox";
@@ -52,6 +53,11 @@ const savedWidth = (): Width => {
 
 type Pending = "html" | "print" | "share" | null;
 
+const clock = (ms: number) => {
+  const d = new Date(ms);
+  const time = d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  return d.toDateString() === new Date().toDateString() ? time : `${day(ms)}, ${time}`;
+};
 const day = (ms: number) => new Date(ms).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 
 export function DeliverableModal({ id, tripId, tripTitle, onClose, onSaved }: Props) {
@@ -71,6 +77,8 @@ export function DeliverableModal({ id, tripId, tripTitle, onClose, onSaved }: Pr
   const [photos, setPhotos] = useState<Record<string, string>>({});
   const [width, setWidth] = useState<Width>(savedWidth);
   const [revised, setRevised] = useState<string | null>(null);
+  // When the edits on screen were brought back from an earlier visit (a reload, a closed tab, leaving the trip).
+  const [broughtBack, setBroughtBack] = useState<number | null>(null);
   const toggleWidth = () =>
     setWidth((w) => {
       const next = w === "side" ? "wide" : "side";
@@ -98,9 +106,12 @@ export function DeliverableModal({ id, tripId, tripTitle, onClose, onSaved }: Pr
     getDeliverable(currentId)
       .then((r) => {
         if (!live) return;
+        // Edits she hadn't saved when she last had this version open come back, so a reload never costs her work.
+        const kept = readUnsaved(r.id, r.data);
         setRecord(r);
-        setData(r.data as DeliverableData);
-        setDirty(false);
+        setData((kept?.data ?? r.data) as DeliverableData);
+        setDirty(Boolean(kept));
+        setBroughtBack(kept?.at ?? null);
         setShare(r.share);
       })
       .catch((e: Error) => live && setError(e.message));
@@ -108,6 +119,11 @@ export function DeliverableModal({ id, tripId, tripTitle, onClose, onSaved }: Pr
       live = false;
     };
   }, [currentId]);
+
+  // Every edit is kept in the browser straight away, until it's saved as a new version or she throws it away.
+  useEffect(() => {
+    if (record && data && dirty) keepUnsaved(record.id, data);
+  }, [record, data, dirty]);
 
   useEffect(() => {
     for (const photoId of photoIds) {
@@ -157,6 +173,8 @@ export function DeliverableModal({ id, tripId, tripTitle, onClose, onSaved }: Pr
     }
     try {
       const saved = await saveDeliverableEdit(record.id, checked.data);
+      dropUnsaved(record.id);
+      setBroughtBack(null);
       setError(null);
       setCurrentId(saved.id);
       onSaved();
@@ -202,6 +220,14 @@ export function DeliverableModal({ id, tripId, tripTitle, onClose, onSaved }: Pr
   };
 
   const close = () => (dirty ? setClosing(true) : onClose());
+  /** Throws her unsaved edits away for good. */
+  const discard = () => {
+    dropUnsaved(record.id);
+    setData(record.data as DeliverableData);
+    setDirty(false);
+    setBroughtBack(null);
+    setError(null);
+  };
 
   const downloadHtml = () =>
     saveBlob(new Blob([html.client], { type: "text/html" }), downloadName(tripTitle, record.kind, record.version));
@@ -306,7 +332,14 @@ export function DeliverableModal({ id, tripId, tripTitle, onClose, onSaved }: Pr
             <button type="button" className="btn-quiet" onClick={() => void save().then((id) => id && onClose())}>
               Save and close
             </button>{" "}
-            <button type="button" className="btn-quiet" onClick={onClose}>
+            <button
+              type="button"
+              className="btn-quiet"
+              onClick={() => {
+                dropUnsaved(record.id);
+                onClose();
+              }}
+            >
               Close without saving
             </button>{" "}
             <button type="button" className="btn-quiet" onClick={() => setClosing(false)}>
@@ -325,9 +358,17 @@ export function DeliverableModal({ id, tripId, tripTitle, onClose, onSaved }: Pr
             </button>
           </div>
         )}
+        {broughtBack !== null && dirty && !closing && (
+          <p className="message message-info" role="status">
+            Your edits from {clock(broughtBack)} weren't saved yet, so they're back.{" "}
+            <button type="button" className="link-button" onClick={discard}>
+              Throw them away
+            </button>
+          </p>
+        )}
         {dirty && !closing && (
           <p className="message message-info">
-            Unsaved edits. PDF and HTML download what you see here and save it as a new version{share ? "; Share link saves it and moves the link to it" : ""}.
+            Unsaved edits, kept on this computer until you save them. PDF and HTML download what you see here and save it as a new version{share ? "; Share link saves it and moves the link to it" : ""}.
           </p>
         )}
         {share && (

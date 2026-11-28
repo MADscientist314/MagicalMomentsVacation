@@ -4,9 +4,11 @@ import {
   handleLogout,
   hasValidSession,
   normalizePassword,
+  dueForRenewal,
   passwordMatches,
   SESSION_COOKIE,
   sessionCookie,
+  sessionState,
 } from "../worker/auth";
 import { fakeD1 } from "./helpers/fakeD1";
 
@@ -138,5 +140,36 @@ describe("sign-in rate limit", () => {
   it("doesn't lock out other addresses", async () => {
     for (let i = 0; i < 10; i++) await login("wrong");
     expect((await login("test-magic-words", ENV, "5.6.7.8")).status).toBe(200);
+  });
+});
+
+describe("sessionState", () => {
+  const pair = (setCookie: string) => setCookie.split(";")[0];
+  const withCookies = (...pairs: string[]) => new Request("https://app.test/api/draft", { headers: { cookie: pairs.join("; ") } });
+
+  it("says why a request isn't signed in, for the logs", async () => {
+    const good = pair(await sessionCookie(ENV));
+    expect(await sessionState(new Request("https://app.test/"), ENV)).toEqual({ ok: false, reason: "no-cookie" });
+    expect(await sessionState(withCookies("theme=dark"), ENV)).toEqual({ ok: false, reason: "no-cookie" });
+    expect(await sessionState(withCookies(`${SESSION_COOKIE}=`), ENV)).toEqual({ ok: false, reason: "unreadable-cookie" });
+    expect(await sessionState(withCookies(good), ENV, Date.now() + 31 * DAY)).toEqual({ ok: false, reason: "expired" });
+    expect(await sessionState(withCookies(good), { ...ENV, APP_PASSWORD: "pixie-dust" })).toEqual({ ok: false, reason: "bad-signature" });
+    expect(await sessionState(withCookies(good), { ...ENV, APP_PASSWORD: "" })).toEqual({ ok: false, reason: "no-password-set" });
+  });
+
+  it("accepts a good cookie that comes after a stale one of the same name", async () => {
+    const stale = pair(await sessionCookie(ENV, Date.now() - 40 * DAY));
+    const wrong = pair(await sessionCookie({ ...ENV, APP_PASSWORD: "pixie-dust" }));
+    const good = pair(await sessionCookie(ENV));
+    const state = await sessionState(withCookies(stale, wrong, good), ENV);
+    expect(state.ok).toBe(true);
+  });
+
+  it("renews a cookie once it's over a day old", async () => {
+    const now = Date.now();
+    const state = await sessionState(withCookies(pair(await sessionCookie(ENV, now))), ENV, now);
+    if (!state.ok) throw new Error("expected a session");
+    expect(dueForRenewal(state.expiry, now + 60_000)).toBe(false);
+    expect(dueForRenewal(state.expiry, now + 2 * DAY)).toBe(true);
   });
 });
