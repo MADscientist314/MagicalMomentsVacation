@@ -1,10 +1,16 @@
 const OFFLINE = "Couldn't reach the assistant — check the internet connection.";
 
-export async function checkSession(): Promise<boolean> {
+/** "unreachable" is a dropped connection or a server hiccup: she may well still be signed in. */
+export type SessionCheck = "in" | "out" | "unreachable";
+
+export async function checkSession(): Promise<SessionCheck> {
   try {
-    return (await fetch("/api/session")).ok;
+    const res = await fetch("/api/session");
+    if (res.ok) return "in";
+    // Only the app's own "signed out" answer sends her to the sign-in page.
+    return res.status === 401 ? "out" : "unreachable";
   } catch {
-    return false;
+    return "unreachable";
   }
 }
 

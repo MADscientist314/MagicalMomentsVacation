@@ -33,11 +33,11 @@ describe("streamDraft", () => {
     expect(on.error).toHaveBeenCalledWith("x");
   });
 
-  it("asks to sign in again when the login has expired", async () => {
+  it("says to try again, and that her words are safe, when something else answers in the app's place", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("<html>login</html>", { headers: { "content-type": "text/html" } })));
     const on = handlers();
     await streamDraft(BODY, on, new AbortController().signal);
-    expect(on.error).toHaveBeenCalledWith("Your sign-in expired — reload the page to sign in again.");
+    expect(on.error).toHaveBeenCalledWith("Something got in the way of the reply — try again. What you've typed is still here.");
   });
 
   it("reports a cut-off reply when the stream ends without done or error", async () => {

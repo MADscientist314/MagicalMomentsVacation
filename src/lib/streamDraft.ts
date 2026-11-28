@@ -1,6 +1,7 @@
 import type { DeliverableKind } from "../../shared/deliverables";
 import { EventParser } from "../../shared/sse";
 import type { DraftRequest } from "../../shared/tools";
+import { apiFetch } from "./reauth";
 
 export interface DraftHandlers {
   text(t: string): void;
@@ -12,7 +13,8 @@ export interface DraftHandlers {
 
 const OFFLINE = "Couldn't reach the assistant — check the internet connection.";
 const GENERIC = "Something went wrong — try again.";
-const SIGNED_OUT = "Your sign-in expired — reload the page to sign in again.";
+const SIGNED_OUT = "You've been signed out. Try again to sign back in — what you've typed is still here.";
+const NOT_A_REPLY = "Something got in the way of the reply — try again. What you've typed is still here.";
 const CUT_OFF = "The reply was cut off — try again.";
 
 export const streamDraft = (body: DraftRequest, on: DraftHandlers, signal: AbortSignal) =>
@@ -22,7 +24,7 @@ export const streamDraft = (body: DraftRequest, on: DraftHandlers, signal: Abort
 export async function streamPost(url: string, body: unknown, on: DraftHandlers, signal: AbortSignal): Promise<void> {
   let res: Response;
   try {
-    res = await fetch(url, {
+    res = await apiFetch(url, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(body),
@@ -39,9 +41,9 @@ export async function streamPost(url: string, body: unknown, on: DraftHandlers, 
     on.error(json?.error ?? (res.status === 401 ? SIGNED_OUT : GENERIC));
     return;
   }
-  // A proxy in front (e.g. Cloudflare Access, if added) may answer with a login page instead.
+  // Something in front of the app (a network's own sign-in page, say) may answer in its place.
   if (!type.includes("text/event-stream") || !res.body) {
-    on.error(SIGNED_OUT);
+    on.error(NOT_A_REPLY);
     return;
   }
 

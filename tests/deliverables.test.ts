@@ -219,9 +219,40 @@ describe("renderDeliverableHtml", () => {
       },
       { ...BRAND, mode: "client" },
     );
-    expect(html).toContain(`<li class="timed"><span class="time">9:00 AM</span><span>Rope drop</span></li>`);
-    expect(html).toContain(`<li class="timed long-time"><span class="time">Mickey&#39;s Very Merry Christmas Party</span><span>Parade at 8:30</span></li>`);
-    expect(html).toContain("<li>Rest at the hotel</li>");
+    expect(html).toContain(`<ul class="items timed">`);
+    expect(html).toContain(`<li><span class="time">9:00 AM</span><span class="text">Rope drop</span></li>`);
+    expect(html).toContain(
+      `<li class="long-time"><span class="time">Mickey&#39;s Very Merry Christmas Party</span><span class="text">Parade at 8:30</span></li>`,
+    );
+    // No time of its own, in a day that uses times: it lines up with the other activities.
+    expect(html).toContain(`<li><span class="text">Rest at the hotel</span></li>`);
+  });
+
+  it("lines every activity up, whatever its time looks like", () => {
+    const itinerary = (days: Itinerary["days"]) =>
+      renderDeliverableHtml("itinerary", { title: "T", intro: "", days, tips: [], verifyNotes: [] }, { ...BRAND, mode: "client" });
+    // A phrase for a time ("After the fireworks") widens the time column for the whole itinerary, clock times too.
+    const mixed = itinerary([
+      { title: "Day 1", items: [{ time: "After the fireworks", text: "Walk back" }, { time: "8:30 PM", text: "Fireworks" }] },
+      { title: "Day 2", items: [{ time: "Early afternoon", text: "Pool" }, { time: null, text: "Dinner" }] },
+      { title: "Day 3", items: [{ time: "9:00 AM", text: "Breakfast" }] },
+      { title: "Day 4", items: [{ time: null, text: "Fly home" }, { time: "  ", text: "Unpack" }] },
+    ]);
+    expect(mixed.match(/<ul class="items timed wide">/g)).toHaveLength(3);
+    expect(mixed).toContain(`<li><span class="time">After the fireworks</span><span class="text">Walk back</span></li>`);
+    expect(mixed).toContain(`<li><span class="time">Early afternoon</span><span class="text">Pool</span></li>`);
+    expect(mixed).toContain(`<li><span class="text">Dinner</span></li>`);
+    // A day with no times at all stays a plain list.
+    expect(mixed).toContain(`<ul class="items"><li>Fly home</li><li>Unpack</li></ul>`);
+    // Clock times only: the narrow column.
+    const clock = itinerary([{ title: "Day 1", items: [{ time: "9:00 AM", text: "Breakfast" }, { time: "10:30 PM", text: "Bed" }] }]);
+    expect(clock).toContain(`<ul class="items timed">`);
+    expect(clock).not.toContain("timed wide");
+  });
+
+  it("says who it's from at the top", () => {
+    const html = renderDeliverableHtml("itinerary", { title: "T", intro: "", days: [], tips: [], verifyNotes: [] }, { ...BRAND, mode: "client" });
+    expect(html).toContain(`<div class="brand">Jillian with Magical Moments Vacations</div>`);
   });
 });
 
