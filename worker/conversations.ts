@@ -5,11 +5,11 @@ import { DETAILS_CHANGED, MAX_MESSAGE, TRIP_FIELD_LIMITS } from "../shared/conve
 import { findSensitive, maskContacts, SENSITIVE_MESSAGES } from "../shared/guard";
 import { TOOLS } from "../shared/tools";
 import { handleBooking } from "./bookings";
-import { baseParams, defaultClient, KEEPALIVE_MS, streamClaude, UserFacingError, WEB_SEARCH, type ClaudeClient } from "./claude";
+import { baseParams, defaultClient, KEEPALIVE_MS, streamClaude, UserFacingError, WEB_SEARCH, CHAT_SEARCH, type ClaudeClient } from "./claude";
 import { handleGenerateDeliverable } from "./deliverables";
 import { deleteFilesOf, handleTripFiles } from "./files";
 import { deleteImagesOf } from "./images";
-import { buildChatSystem, buildSystem, buildUserMessage } from "./prompt";
+import { buildChatSystem, buildTripSystem, buildUserMessage } from "./prompt";
 import * as store from "./store";
 import { quietly, recordUsage } from "./usage";
 
@@ -222,7 +222,7 @@ async function sendMessage(
   if (!checked.ok) return error(checked.error, 400);
 
   const history = await store.getMessages(env.DB, convo.id);
-  if (convo.kind === "trip" && !history.length) return error("Click Plan it first.", 400);
+  if (convo.kind === "trip" && !history.length) return error("Click Start planning first.", 400);
   if (history.reduce((n, m) => n + m.content.length, 0) + checked.value.length > MAX_HISTORY) {
     const what = convo.kind === "trip" ? "trip conversation is very long — start a fresh trip" : "chat has gotten long — start a new chat";
     return error(`This ${what} to keep going.`, 413);
@@ -250,10 +250,10 @@ async function reply(
   let params: ReturnType<typeof baseParams>;
   try {
     params = baseParams({
-      system: trip ? buildSystem("adventure-planner") : buildChatSystem(),
+      system: trip ? buildTripSystem() : buildChatSystem(),
       messages,
       output_config: { effort: trip ? TOOLS["adventure-planner"].effort : "medium" },
-      tools: [WEB_SEARCH],
+      tools: [trip ? WEB_SEARCH : CHAT_SEARCH],
     });
   } catch (err) {
     await store.releaseLock(env.DB, convo.id);

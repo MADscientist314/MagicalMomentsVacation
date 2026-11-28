@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BRAINS } from "../worker/brains";
-import { buildSystem, buildUserMessage, skillReferences, stripFrontmatter } from "../worker/prompt";
+import { buildSystem, buildTripSystem, buildUserMessage, skillReferences, stripFrontmatter } from "../worker/prompt";
 import { TOOLS, type ToolId } from "../shared/tools";
 
 const ALL_TOOLS = Object.keys(TOOLS) as ToolId[];
@@ -80,5 +80,15 @@ describe("buildUserMessage", () => {
     expect(buildUserMessage("magic-mail", { emailType: "Welcome", trip: "  ", bogus: "x" })).toBe(
       "**Which email?:** Welcome",
     );
+  });
+});
+
+describe("buildTripSystem", () => {
+  it("adds the trip chat rules (ask before building) after the Adventure Planner rules", () => {
+    const text = buildTripSystem()[1].text;
+    expect(text).toContain("Booking windows cheat sheet");
+    expect(text.indexOf("# Adventure Planner")).toBeLessThan(text.indexOf("# How the trip chat works"));
+    expect(text).toContain("go day by day together");
+    expect(text).not.toMatch(/^name: /m);
   });
 });

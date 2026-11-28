@@ -24,6 +24,25 @@ describe("ConversationThread (trip)", () => {
     expect(html.match(/Copy day/g)).toHaveLength(2);
   });
 
+  it("folds a plan's days to their titles, so the chat stays a conversation", () => {
+    const html = render([
+      { role: "user", content: "Build it" },
+      { role: "assistant", content: PLAN },
+    ]);
+    expect(html).toContain('<details class="plan-fold">');
+    expect(html).toContain("Show all 2 days");
+    expect(html).toContain("<li>Day 2 — Magic Kingdom</li>");
+  });
+
+  it("shows a first look that asks before building as a plain chat reply", () => {
+    const html = render([
+      { role: "user", content: "**Client:** Rivera family" },
+      { role: "assistant", content: "I see 7 of you heading to Disney. Compare options, build it, or go day by day?" },
+    ]);
+    expect(html).not.toContain("plan-fold");
+    expect(html).not.toContain("Current plan");
+  });
+
   it("copes with two blocks that have the same title", () => {
     const html = render([
       { role: "user", content: "Plan it" },

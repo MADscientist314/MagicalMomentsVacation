@@ -2510,6 +2510,80 @@ body.doc-panel-open .trip-toolbar.stuck .btn-label {
   padding: 4px 12px;
 }
 
+/* ---------- Trip chat as a conversation (John, Nov 28 call) ---------- */
+/* The planner's first look ends with three one-click next steps. */
+.next-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: -4px 0 12px;
+}
+.next-steps .btn-quiet {
+  border: 1px solid var(--lavender-line);
+  background: #fff;
+  border-radius: 999px;
+  padding: 7px 14px;
+  font-weight: 600;
+  color: var(--purple-dark);
+}
+.next-steps .btn-quiet:hover {
+  background: var(--lavender);
+  border-color: var(--purple);
+}
+
+/* A plan's days fold to their titles; the itinerary on the right is the formatted version. */
+.plan-fold {
+  margin-top: 8px;
+  border: 1px solid var(--lavender-line);
+  border-radius: 10px;
+  background: var(--cream);
+  padding: 8px 12px;
+}
+.plan-fold > summary {
+  cursor: pointer;
+  list-style: none;
+}
+.plan-fold > summary::-webkit-details-marker {
+  display: none;
+}
+.plan-fold-toggle {
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--purple-dark);
+}
+.plan-fold-toggle::before {
+  content: "▸ ";
+}
+.plan-fold[open] .plan-fold-toggle::before {
+  content: "▾ ";
+}
+.plan-fold[open] > summary {
+  margin-bottom: 10px;
+}
+.plan-peek {
+  margin: 6px 0 2px;
+  padding-left: 14px;
+  list-style: none;
+  font-size: 14px;
+  color: var(--ink-soft);
+  columns: 2 220px;
+  column-gap: 24px;
+}
+.plan-peek li {
+  break-inside: avoid;
+  padding: 1px 0;
+}
+
+/* Proposal options get a soft tint, so each option stands apart from its text boxes (John, Nov 28). */
+.editor-card[aria-label^="Option "] {
+  background: #faf4fd;
+}
+.editor-card[aria-label^="Option "] .field input,
+.editor-card[aria-label^="Option "] .field textarea {
+  background: #fff;
+}
+
+
 /* ---------- signing in again, on top of the page (Nov 2026) ---------- */
 /* Above the document panel and everything else: nothing behind it can be used until she's back in. */
 .signin-again-backdrop {
