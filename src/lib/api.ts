@@ -7,6 +7,7 @@ import type { ShareInfo } from "../../shared/shares";
 import type { SavedDraft, SavedDraftMeta } from "../../shared/drafts";
 import { ownerKey, type CardKind, type ImageMeta, type ImageOwner, type Shape } from "../../shared/images";
 import type { ToolId } from "../../shared/tools";
+import { apiFetch } from "./reauth";
 
 export class ApiError extends Error {
   constructor(
@@ -17,17 +18,20 @@ export class ApiError extends Error {
   }
 }
 
+/** Only seen if the sign-in box couldn't open; what she typed stays on the page either way. */
+export const SIGNED_OUT = "You've been signed out. Try again to sign back in — what you've typed is still here.";
+
 async function call<T>(url: string, init?: RequestInit): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(url, { ...init, headers: { "content-type": "application/json", ...init?.headers } });
+    res = await apiFetch(url, { ...init, headers: { "content-type": "application/json", ...init?.headers } });
   } catch {
     throw new ApiError("Couldn't reach the assistant — check the internet connection.", 0);
   }
   const body = (await res.json().catch(() => null)) as (T & { error?: string }) | null;
   if (!res.ok || body === null) {
     const fallback =
-      res.status === 401 ? "Your sign-in expired — reload the page to sign in again." : "Something went wrong — try again.";
+      res.status === 401 ? SIGNED_OUT : "Something went wrong — try again.";
     throw new ApiError(body?.error ?? fallback, res.status);
   }
   return body;
@@ -98,7 +102,7 @@ async function postForm<T>(url: string, form: FormData, fallback: string): Promi
   // No JSON content-type here: the browser sets the multipart boundary itself.
   let res: Response;
   try {
-    res = await fetch(url, { method: "POST", body: form });
+    res = await apiFetch(url, { method: "POST", body: form });
   } catch {
     throw new ApiError("Couldn't reach the assistant — check the internet connection.", 0);
   }
@@ -108,7 +112,7 @@ async function postForm<T>(url: string, form: FormData, fallback: string): Promi
 }
 
 async function fetchBlob(url: string, fallback: string): Promise<Blob> {
-  const res = await fetch(url).catch(() => null);
+  const res = await apiFetch(url).catch(() => null);
   if (!res?.ok) throw new ApiError(fallback, res?.status ?? 0);
   return res.blob();
 }

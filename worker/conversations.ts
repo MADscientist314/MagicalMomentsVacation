@@ -11,6 +11,7 @@ import { deleteFilesOf, handleTripFiles } from "./files";
 import { deleteImagesOf } from "./images";
 import { buildChatSystem, buildTripSystem, buildUserMessage } from "./prompt";
 import * as store from "./store";
+import { quietly, recordUsage } from "./usage";
 
 export interface ConversationDeps {
   makeClient?: (env: Env) => ClaudeClient;
@@ -125,9 +126,9 @@ async function create(request: Request, env: Env, now: number): Promise<Response
     const details = checkDetails(body.details);
     if (!details.ok) return error(details.error, 400);
     const title = `${details.value.lastName} family`;
-    return Response.json(await store.createConversation(env.DB, { kind: "trip", title, details: details.value }, now), {
-      status: 201,
-    });
+    const trip = await store.createConversation(env.DB, { kind: "trip", title, details: details.value }, now);
+    await quietly("trip start", recordUsage(env.DB, { kind: "trip_started", conversationId: trip.id }, { model: null, costUsd: 0 }, now));
+    return Response.json(trip, { status: 201 });
   }
   if (body.kind === "chat") {
     if (typeof body.title !== "string" || !body.title.trim()) return error(BAD_REQUEST, 400);
@@ -259,6 +260,7 @@ async function reply(
     throw err;
   }
   return streamClaude(params, env, deps.makeClient ?? defaultClient, deps.keepaliveMs ?? KEEPALIVE_MS, `${convo.kind} reply`, {
+    meter: { kind: trip ? "trip" : "chat", tool: trip ? "adventure-planner" : "chat", conversationId: convo.id },
     async beforeDone({ text, sources, stopReason }) {
       // Nothing is saved, so the browser must take the turn back: send error, not done.
       if (stopReason === "refusal") throw new UserFacingError("I can't help with that one — try rewording.");

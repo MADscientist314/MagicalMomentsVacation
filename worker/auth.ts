@@ -44,19 +44,38 @@ async function sign(expiry: number, password: string): Promise<string> {
 const cookie = (value: string, maxAge: number) =>
   `${SESSION_COOKIE}=${value}; Path=/; Max-Age=${maxAge}; HttpOnly; Secure; SameSite=Strict`;
 
-/** A fresh session cookie, good for 30 days from `now`. Opening the app renews it, so she stays signed in while she uses it. */
+/** A fresh session cookie, good for 30 days from `now`. Opening or using the app renews it, so she stays signed in while she uses it. */
 export async function sessionCookie(env: Env, now = Date.now()): Promise<string> {
   const expiry = Math.floor(now / 1000) + SESSION_SECONDS;
   return cookie(`${expiry}.${await sign(expiry, env.APP_PASSWORD)}`, SESSION_SECONDS);
 }
 
+/** Why a request isn't signed in. Logged (never shown), so a surprise sign-out can be traced afterwards. */
+export type SignedOutReason = "no-password-set" | "no-cookie" | "unreadable-cookie" | "expired" | "bad-signature";
+export type SessionState = { ok: true; expiry: number } | { ok: false; reason: SignedOutReason };
+
+export async function sessionState(request: Request, env: Env, now = Date.now()): Promise<SessionState> {
+  if (!normalizePassword(env.APP_PASSWORD ?? "")) return { ok: false, reason: "no-password-set" };
+  const header = request.headers.get("cookie") ?? "";
+  if (!new RegExp(`(?:^|;\\s*)${SESSION_COOKIE}=`).test(header)) return { ok: false, reason: "no-cookie" };
+  // A browser can hold two cookies of this name (say, an old one for a parent address): any good one counts.
+  let reason: SignedOutReason = "unreadable-cookie";
+  for (const match of header.matchAll(new RegExp(`(?:^|;\\s*)${SESSION_COOKIE}=(\\d+)\\.([\\w-]+)`, "g"))) {
+    const expiry = Number(match[1]);
+    if (expiry * 1000 < now) reason = "expired";
+    else if (match[2] === (await sign(expiry, env.APP_PASSWORD))) return { ok: true, expiry };
+    else reason = "bad-signature";
+  }
+  return { ok: false, reason };
+}
+
 export async function hasValidSession(request: Request, env: Env, now = Date.now()): Promise<boolean> {
-  if (!normalizePassword(env.APP_PASSWORD ?? "")) return false;
-  const match = (request.headers.get("cookie") ?? "").match(new RegExp(`(?:^|;\\s*)${SESSION_COOKIE}=(\\d+)\\.([\\w-]+)`));
-  if (!match) return false;
-  const expiry = Number(match[1]);
-  if (expiry * 1000 < now) return false;
-  return match[2] === (await sign(expiry, env.APP_PASSWORD));
+  return (await sessionState(request, env, now)).ok;
+}
+
+/** A session cookie set more than a day ago is due a fresh 30 days. */
+export function dueForRenewal(expiry: number, now = Date.now()): boolean {
+  return expiry - Math.floor(now / 1000) < SESSION_SECONDS - 24 * 60 * 60;
 }
 
 export async function handleLogin(request: Request, env: Env, now = Date.now()): Promise<Response> {

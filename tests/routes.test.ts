@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { sessionCookie } from "../worker/auth";
 import worker from "../worker/index";
 import { fakeD1 } from "./helpers/fakeD1";
 
@@ -54,6 +55,25 @@ describe("worker routes", () => {
     const session = await call("/api/session", { headers: { cookie: await loginCookie() } });
     expect(session.status).toBe(200);
     expect(session.headers.get("set-cookie")).toContain("mmv_session=");
+  });
+
+  it("keeps her signed in while she works: any request renews a cookie over a day old", async () => {
+    const fresh = await call("/api/drafts?tool=welcome-center", { headers: { cookie: await loginCookie() } });
+    expect(fresh.headers.get("set-cookie")).toBeNull();
+    const old = (await sessionCookie(ENV, Date.now() - 3 * 24 * 60 * 60_000)).split(";")[0];
+    const res = await call("/api/drafts?tool=welcome-center", { headers: { cookie: old } });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual([]);
+    const renewed = res.headers.get("set-cookie") ?? "";
+    expect(renewed).toContain("mmv_session=");
+    expect(renewed).not.toContain(old);
+  });
+
+  it("logs why a request was turned away", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    await call("/api/drafts?tool=welcome-center");
+    expect(JSON.parse(warn.mock.calls[0][0] as string)).toEqual({ event: "signed-out", reason: "no-cookie", method: "GET", area: "drafts" });
+    warn.mockRestore();
   });
 
   it("lets a signed-in visitor through to the draft checks", async () => {

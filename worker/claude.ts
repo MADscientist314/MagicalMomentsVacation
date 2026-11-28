@@ -7,7 +7,9 @@ import type {
   BetaMessageStreamParams,
   BetaRawMessageStreamEvent,
 } from "@anthropic-ai/sdk/resources/beta/messages/messages";
+import { addUsage, NO_USAGE, type TokenUsage } from "../shared/pricing";
 import { encodeEvent, KEEPALIVE, type ServerEvent } from "../shared/sse";
+import { quietly, recordUsage, type Meter } from "./usage";
 
 export const MODEL = "claude-opus-5-5";
 /** Up to 20 searches per reply: trips check parks, dining and refurbishments; chat and posts check what's new. */
@@ -43,6 +45,20 @@ export function baseParams(
     ...rest,
     betas: ["server-side-fallback-2026-07-01"],
     fallbacks: "default",
+  };
+}
+
+/** The token counts and web searches on one final message. */
+export function usageOf(message: Pick<BetaMessage, "usage">): TokenUsage {
+  const u = message.usage;
+  if (!u) return NO_USAGE;
+  return {
+    inputTokens: u.input_tokens ?? 0,
+    outputTokens: u.output_tokens ?? 0,
+    cacheReadTokens: u.cache_read_input_tokens ?? 0,
+    cacheWriteTokens: u.cache_creation_input_tokens ?? 0,
+    cacheWrite1hTokens: u.cache_creation?.ephemeral_1h_input_tokens ?? 0,
+    webSearches: u.server_tool_use?.web_search_requests ?? 0,
   };
 }
 
@@ -90,6 +106,8 @@ export interface StreamHooks {
   finally?(): Promise<void>;
   /** Keeps the Worker alive until the stream's work, including the hooks, has finished. */
   waitUntil?(work: Promise<unknown>): void;
+  /** Logs the call's tokens, searches and cost (summed across pause_turn resumes) as a usage row. */
+  meter?: Meter;
 }
 
 type Source = { title: string; url: string };
@@ -123,6 +141,8 @@ export function streamClaude(
 
   const run = async () => {
     const keepalive = setInterval(() => write(KEEPALIVE).catch(() => {}), keepaliveMs);
+    let usage: TokenUsage | null = null;
+    let servedBy = params.model;
     try {
       const client = makeClient(env);
       const sources = new Map<string, Source>();
@@ -146,6 +166,8 @@ export function streamClaude(
           }
         }
         const final = await stream.finalMessage();
+        usage = addUsage(usage ?? NO_USAGE, usageOf(final));
+        if (final.model) servedBy = final.model;
         collectSources(final.content, sources);
         stopReason = final.stop_reason ?? "end_turn";
         if (stopReason === "pause_turn" && turn < MAX_PAUSE_RESUMES) {
@@ -172,6 +194,8 @@ export function streamClaude(
       }
     } finally {
       clearInterval(keepalive);
+      // Claude bills a call that answered even if saving it failed, so this runs however the stream ended.
+      if (hooks.meter && usage) await quietly(label, recordUsage(env.DB, hooks.meter, { model: servedBy, usage }, Date.now()));
       await hooks.finally?.().catch((err) => console.error(`${label} cleanup failed:`, describeError(err)));
       await writer.close().catch(() => {});
     }

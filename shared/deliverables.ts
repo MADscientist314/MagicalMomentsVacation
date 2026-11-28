@@ -598,21 +598,39 @@ ${p.recommendation.trim() ? `<section><h2>${single ? "Why it's a great fit" : "M
 ${p.nextSteps.length ? `<section><h2>Next steps</h2>${list(p.nextSteps)}</section>` : ""}`;
 }
 
+/** Clock times ("9:00 AM", "10:30 PM") fit the narrow time column. */
+const SHORT_TIME = 9;
 /** Times longer than this (in characters) go on their own line above the activity. */
-const LONG_TIME = 14;
+const LONG_TIME = 22;
 
+const cleanTime = (time: string | null) => (time ?? "").trim().replace(/:$/, "");
+
+/**
+ * Every activity's text starts at the same left edge, whatever its time looks like. The time column is one
+ * width for the whole itinerary: narrow for clock times, wider once any time is a phrase ("Early afternoon",
+ * "After the fireworks"). In a day that uses times, an activity without one lines up with the others, and a
+ * very long time sits on its own line above its activity. (John, Nov 28: entries were offset from each other.)
+ */
 function itineraryBody(i: Itinerary, photos?: Photos): string {
+  const wide = i.days.some((d) =>
+    d.items.some((it) => {
+      const length = cleanTime(it.time).length;
+      return length > SHORT_TIME && length <= LONG_TIME;
+    }),
+  );
   const days = i.days
     .map((d) => {
       const src = photoSrc(photos, d.photo);
-      return `<section class="day"><h2>${esc(d.title)}</h2>${src ? `<img class="day-photo" src="${src}" alt="">` : ""}<ul class="items">${d.items
+      const timed = d.items.some((it) => cleanTime(it.time));
+      const items = d.items
         .map((it) => {
-          // A short time ("9:00 AM") sits in its own column; a long one ("Christmas party at Magic Kingdom") gets its own line.
-          const time = (it.time ?? "").trim().replace(/:$/, "");
-          if (!time) return `<li>${esc(it.text)}</li>`;
-          return `<li class="timed${time.length > LONG_TIME ? " long-time" : ""}"><span class="time">${esc(time)}</span><span>${esc(it.text)}</span></li>`;
+          if (!timed) return `<li>${esc(it.text)}</li>`;
+          const time = cleanTime(it.time);
+          if (!time) return `<li><span class="text">${esc(it.text)}</span></li>`;
+          return `<li${time.length > LONG_TIME ? ` class="long-time"` : ""}><span class="time">${esc(time)}</span><span class="text">${esc(it.text)}</span></li>`;
         })
-        .join("")}</ul></section>`;
+        .join("");
+      return `<section class="day"><h2>${esc(d.title)}</h2>${src ? `<img class="day-photo" src="${src}" alt="">` : ""}<ul class="items${timed ? ` timed${wide ? " wide" : ""}` : ""}">${items}</ul></section>`;
     })
     .join("\n");
   return `${days}${i.tips.length ? `<section><h2>Good to know</h2>${list(i.tips)}</section>` : ""}`;
@@ -656,9 +674,11 @@ header{border-bottom:2px solid var(--line);padding-bottom:16px;margin-bottom:8px
 .breakdown{width:100%;border-collapse:collapse;margin:10px 0 4px;font-size:14px}.breakdown td{border-bottom:1px solid var(--line);padding:5px 0;vertical-align:top}.breakdown .num{text-align:right;white-space:nowrap;padding-left:10px}.total-label{font-family:"Wix Madefor Text",system-ui,sans-serif;font-size:14px;font-weight:600;color:var(--ink);margin-right:4px}
 .missing{background:#fff1c9;color:#7a5a00;border-radius:6px;padding:1px 8px;font-size:14px;font-weight:600}
 .day{break-inside:avoid;margin-top:26px}.day+.day{border-top:1px solid var(--line);padding-top:4px}.day h2{margin:14px 0 6px}
-.items{list-style:none;padding-left:0;margin:0}.items li{position:relative;padding-left:18px;margin:3px 0;line-height:1.45}
+.items{list-style:none;padding-left:0;margin:0}.items li{position:relative;padding-left:18px;margin:6px 0;line-height:1.45}
 .items li::before{content:"";position:absolute;left:3px;top:.6em;width:6px;height:6px;border-radius:50%;background:var(--purple)}
-.items li.timed{display:grid;grid-template-columns:92px minmax(0,1fr);column-gap:10px}.items li.long-time{display:block}.long-time .time{display:block}
+.items.timed li{display:grid;grid-template-columns:5.75em minmax(0,1fr);column-gap:12px}.items.timed.wide li{grid-template-columns:9.75em minmax(0,1fr)}
+.items.timed .text{grid-column:2}.items.timed .long-time .time{grid-column:1/-1}
+@media screen and (max-width:520px){.items.timed li,.items.timed.wide li{display:block}.items.timed .time{display:block}}
 .cover{margin:18px 0 6px}.cover img,.day-photo{display:block;width:100%;object-fit:cover;border-radius:12px}
 .cover img{max-height:380px}.day-photo{max-height:260px;margin:4px 0 10px}.time{font-weight:600;color:var(--purple)}
 table.estimate{width:100%;border-collapse:collapse;margin-top:18px;background:#fff}
@@ -710,7 +730,7 @@ ${share ? `<meta name="robots" content="noindex, nofollow">\n` : ""}<title>${esc
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@1,500&family=Wix+Madefor+Text:wght@400;600&display=swap">
 <style>${STYLE}</style></head>
 <body><main class="doc">
-${share ? `<div class="share-bar"><button type="button" class="print-btn">Print or save as PDF</button></div>\n` : ""}<header><div class="brand">Magical Vacations by Jillian</div><h1>${esc(data.title)}</h1>${intro}</header>
+${share ? `<div class="share-bar"><button type="button" class="print-btn">Print or save as PDF</button></div>\n` : ""}<header><div class="brand">Jillian with Magical Moments Vacations</div><h1>${esc(data.title)}</h1>${intro}</header>
 ${cover}${body}
 ${notes}
 <footer><div class="sig">${esc(brand.signature)}</div><p class="legal">${esc(brand.footer)}</p></footer>

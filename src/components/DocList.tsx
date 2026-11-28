@@ -4,6 +4,7 @@ import type { DeliverableMeta } from "../../shared/conversations";
 import { DELIVERABLE_KINDS, DELIVERABLE_LABELS, type DeliverableKind } from "../../shared/deliverables";
 import { deleteDeliverable } from "../lib/api";
 import type { ApiError } from "../lib/api";
+import { dropUnsaved, unsavedIds } from "../lib/unsavedEdits";
 
 const when = (ms: number) => new Date(ms).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 
@@ -35,7 +36,10 @@ export function DocList({ deliverables, onOpen, onChanged, disabled }: Props) {
     setBusy(true);
     setError(null);
     try {
-      for (const id of ids) await deleteDeliverable(id);
+      for (const id of ids) {
+        await deleteDeliverable(id);
+        dropUnsaved(id);
+      }
     } catch (e) {
       setError((e as ApiError).message);
     } finally {
@@ -44,6 +48,9 @@ export function DocList({ deliverables, onOpen, onChanged, disabled }: Props) {
       onChanged();
     }
   };
+
+  // Versions with edits she made and hasn't saved yet (kept in this browser).
+  const waiting = unsavedIds();
 
   const row = (d: DeliverableMeta) => (
     <li key={d.id} className="doc-row">
@@ -67,6 +74,7 @@ export function DocList({ deliverables, onOpen, onChanged, disabled }: Props) {
               {DELIVERABLE_LABELS[d.kind]} · v{d.version}
             </span>
             <span className="muted-note">{when(d.created_at)}</span>
+            {waiting.has(d.id) && <span className="unsaved-tag">unsaved edits</span>}
           </button>
           <button
             type="button"

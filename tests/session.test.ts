@@ -25,10 +25,19 @@ describe("signIn", () => {
 });
 
 describe("checkSession", () => {
-  it("is true only when the server says so", async () => {
+  it("is in when the server says so, and out only on the app's own signed-out answer", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({ ok: true })));
-    expect(await checkSession()).toBe(true);
+    expect(await checkSession()).toBe("in");
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({ error: "x" }, { status: 401 })));
-    expect(await checkSession()).toBe(false);
+    expect(await checkSession()).toBe("out");
+  });
+
+  it("doesn't take a dropped connection or a server hiccup for being signed out", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => {
+      throw new TypeError("offline");
+    }));
+    expect(await checkSession()).toBe("unreachable");
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("<html>Bad gateway</html>", { status: 502 })));
+    expect(await checkSession()).toBe("unreachable");
   });
 });

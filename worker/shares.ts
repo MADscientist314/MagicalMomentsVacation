@@ -66,7 +66,7 @@ function notice(status: number, heading: string, body: string): Response {
 <meta name="robots" content="noindex, nofollow"><title>${heading}</title>
 <style>body{margin:0;background:#fffbf5;color:#2c3333;font:17px/1.6 system-ui,sans-serif}main{max-width:560px;margin:12vh auto;padding:0 24px}
 .brand{font:italic 500 15px Georgia,serif;color:#7b3f99}h1{font:italic 500 28px Georgia,serif;color:#7b3f99;margin:6px 0 12px}</style></head>
-<body><main><div class="brand">Magical Vacations by Jillian</div><h1>${heading}</h1><p>${body}</p></main></body></html>`;
+<body><main><div class="brand">Jillian with Magical Moments Vacations</div><h1>${heading}</h1><p>${body}</p></main></body></html>`;
   return new Response(html, {
     status,
     headers: { ...PRIVATE, "content-type": "text/html; charset=utf-8", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'" },

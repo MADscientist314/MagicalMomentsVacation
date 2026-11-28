@@ -1,4 +1,4 @@
-import { handleLogin, handleLogout, hasValidSession, sessionCookie } from "./auth";
+import { dueForRenewal, handleLogin, handleLogout, sessionCookie, sessionState } from "./auth";
 import { handleActiveTrips } from "./bookings";
 import { handleConversations } from "./conversations";
 import { handleDeliverable, handleReviseDeliverable } from "./deliverables";
@@ -20,8 +20,21 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
 
   if (area === "login" && post) return handleLogin(request, env);
   if (area === "logout" && post) return handleLogout();
-  if (!(await hasValidSession(request, env))) return SIGNED_OUT();
+  const session = await sessionState(request, env);
+  if (!session.ok) {
+    // Shows in the Worker's logs, so a sign-out nobody asked for can be traced to its cause.
+    console.warn(JSON.stringify({ event: "signed-out", reason: session.reason, method: request.method, area }));
+    return SIGNED_OUT();
+  }
+  const response = await answer(request, env, ctx, area, rest, post);
+  // Using the app keeps her signed in: a cookie over a day old gets a fresh 30 days, whichever page she is on.
+  if (area === "session" || !dueForRenewal(session.expiry)) return response;
+  const renewed = new Response(response.body, response);
+  renewed.headers.append("set-cookie", await sessionCookie(env));
+  return renewed;
+}
 
+async function answer(request: Request, env: Env, ctx: ExecutionContext, area: string, rest: string[], post: boolean): Promise<Response> {
   // The app checks this each time it opens, which renews the 30 days.
   if (area === "session") return Response.json({ ok: true }, { headers: { "set-cookie": await sessionCookie(env) } });
   if (area === "draft") return post ? handleDraft(request, env) : Response.json({ error: "Use POST." }, { status: 405 });
