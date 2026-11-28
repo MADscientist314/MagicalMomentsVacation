@@ -12,6 +12,7 @@ import { startChat } from "../lib/startChat";
 import { loadThread, sendToThread, stopThread, useThread } from "../lib/threadStore";
 
 const STARTERS = [
+  "Three families with kids and grandparents, end of March. Help me brainstorm: cruise, Disney or something else?",
   "What's new at Walt Disney World this year?",
   "A family is torn between Disney and Universal for a first trip. What should I ask them?",
   "Give me three Facebook post ideas for this month.",
@@ -75,14 +76,14 @@ function ChatItem({ chat: c, currentId, onChanged, onError }: Omit<ChatListProps
 
 function ChatList({ chats, ...rest }: ChatListProps) {
   return (
-    <nav className="card chat-list" aria-label="Your chats">
+    <nav className="card chat-list" aria-label="Your brainstorms">
       <div className="card-head">
-        <h2>Your chats</h2>
+        <h2>Your brainstorms</h2>
         <a className="btn-quiet" href="#/chat">
           <IconPlus size={14} aria-hidden /> New
         </a>
       </div>
-      {chats.length === 0 && <p className="muted-note">Your past chats will show up here.</p>}
+      {chats.length === 0 && <p className="muted-note">Your past brainstorms will show up here.</p>}
       <ul>
         {chats.map((c) => (
           <ChatItem key={c.id} chat={c} {...rest} />
@@ -129,7 +130,7 @@ export function ChatPage({ id }: { id?: string }) {
         <CastleAtDusk />
         <HomeButton />
         <div className="banner-text">
-          <h1 className="genie-title">Make a wish… or ask me anything</h1>
+          <h1 className="genie-title">Make a wish… brainstorm or ask me anything</h1>
         </div>
       </header>
       <main className="page chat-layout">
@@ -140,7 +141,7 @@ export function ChatPage({ id }: { id?: string }) {
             {!id || (state.turns.length === 0 && !busy) ? (
               <div className="chat-empty">
                 <MagicLamp size={96} />
-                <p>Ask about parks, ships, clients or marketing — type below, or tap the microphone and just talk.</p>
+                <p>Think a trip through before you build it, or ask about parks, ships, clients or marketing. Type below, or tap the microphone and just talk.</p>
                 <div className="starters">
                   {STARTERS.map((s) => (
                     <button key={s} type="button" className="btn-quiet" onClick={() => void send(s)}>

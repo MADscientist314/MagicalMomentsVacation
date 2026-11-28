@@ -12,6 +12,11 @@ import { encodeEvent, KEEPALIVE, type ServerEvent } from "../shared/sse";
 export const MODEL = "claude-opus-5-5";
 /** Up to 20 searches per reply: trips check parks, dining and refurbishments; chat and posts check what's new. */
 export const WEB_SEARCH = { type: "web_search_20260209", name: "web_search", max_uses: 20 } as const;
+/**
+ * Brainstorming (the home chat) searches broad and shallow: a few searches to get the lay of the land,
+ * not exact sailings (John, Nov 28: his cruise comparison ran out of searches part way through).
+ */
+export const CHAT_SEARCH = { ...WEB_SEARCH, max_uses: 8 } as const;
 const MAX_PAUSE_RESUMES = 3;
 
 /** The slice of the Anthropic client we use (injectable for tests). */

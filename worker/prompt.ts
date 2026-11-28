@@ -38,6 +38,11 @@ export function buildSystem(tool: ToolId): Anthropic.TextBlockParam[] {
   return systemFor(stripFrontmatter(BRAINS[`skills/${tool}`]));
 }
 
+/** A trip conversation: the Adventure Planner rules, then how the trip chat talks (ask before building). */
+export function buildTripSystem(): Anthropic.TextBlockParam[] {
+  return systemFor(`${stripFrontmatter(BRAINS["skills/adventure-planner"])}\n\n---\n\n${BRAINS["trip-chat"].trim()}`);
+}
+
 export function buildChatSystem(): Anthropic.TextBlockParam[] {
   return systemFor(BRAINS.chat.trim());
 }

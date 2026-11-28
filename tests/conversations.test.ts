@@ -160,8 +160,9 @@ describe("sending messages", () => {
     const created = (await (await api("POST", "", { kind: "chat", title: "What's new at EPCOT?" })).json()) as { id: string };
     const { fake, d } = deps({ events: textEvents("Lots!") });
     await events(await api("POST", `/${created.id}/messages`, { content: "What's new at EPCOT?" }, d));
-    expect(JSON.stringify(fake.calls[0].system)).toContain("Chat with Jillian");
-    expect(fake.calls[0].tools).toEqual([{ type: "web_search_20260209", name: "web_search", max_uses: 20 }]);
+    expect(JSON.stringify(fake.calls[0].system)).toContain("Brainstorm with Jillian");
+    // Brainstorming searches broad and shallow (John, Nov 28).
+    expect(fake.calls[0].tools).toEqual([{ type: "web_search_20260209", name: "web_search", max_uses: 8 }]);
     expect(await getMessages(env.DB, created.id)).toHaveLength(2);
   });
 

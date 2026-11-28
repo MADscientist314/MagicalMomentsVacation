@@ -68,7 +68,7 @@ export function Home({ onSignOut }: { onSignOut(): void }) {
           <div className="wish-head">
             <MagicLamp size={84} />
             <label htmlFor="ask" className="wish-label">
-              Make a wish… or ask me anything
+              Make a wish… brainstorm a trip or ask me anything
             </label>
           </div>
           <div className="ask-row">
@@ -76,7 +76,7 @@ export function Home({ onSignOut }: { onSignOut(): void }) {
               id="ask"
               value={question}
               maxLength={4000}
-              placeholder="What's new at Disney World this year?"
+              placeholder="Three families and grandparents, end of March: cruise or parks?"
               onChange={(e) => {
                 setQuestion(e.target.value);
                 setBlocked(null);
@@ -94,7 +94,7 @@ export function Home({ onSignOut }: { onSignOut(): void }) {
             </p>
           )}
           <a className="ask-link" href="#/chat">
-            Open the chat
+            Open brainstorming
           </a>
         </form>
         <p className="footnote">

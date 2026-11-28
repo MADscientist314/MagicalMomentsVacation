@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { DOC_CHANGE } from "../../shared/conversations";
-import { splitDraft, splitSubject } from "../../shared/sections";
+import { hasDayPlan, splitDraft, splitSubject } from "../../shared/sections";
 import type { ChatState, ChatTurn } from "../lib/chatState";
 import { renderMarkdown } from "../lib/markdown";
 import { IconMail } from "@tabler/icons-react";
@@ -12,7 +12,6 @@ function Markdown({ md }: { md: string }) {
   return <div className="draft-body" dangerouslySetInnerHTML={{ __html: renderMarkdown(md) }} />;
 }
 
-const DAY_PLAN = /^###\s+Day\b/m;
 const LONG = 1_500;
 
 /**
@@ -74,12 +73,43 @@ function EmailReply({ turn, subject, body, internal, busy }: { turn: ChatTurn; s
   );
 }
 
+/**
+ * The days of a plan, folded to their titles so the chat stays a conversation (John, Nov 28: the chat
+ * shouldn't read like a second copy of the itinerary). One click opens every day, each with Copy day.
+ */
+function PlanDays({ blocks, busy }: { blocks: { title: string; body: string }[]; busy: boolean }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <details className="plan-fold" onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary>
+        <span className="plan-fold-toggle">{open ? "Hide the days" : `Show all ${blocks.length} day${blocks.length === 1 ? "" : "s"}`}</span>
+        {!open && (
+          <ol className="plan-peek">
+            {blocks.map((b, i) => (
+              <li key={i}>{b.title}</li>
+            ))}
+          </ol>
+        )}
+      </summary>
+      {blocks.map((b, i) => (
+        <div key={i} className="day">
+          <div className="card-head">
+            <h3>{b.title}</h3>
+            {!busy && <CopyButton markdown={`${b.title}\n\n${b.body}`} label="Copy day" />}
+          </div>
+          <Markdown md={b.body} />
+        </div>
+      ))}
+    </details>
+  );
+}
+
 /** A trip reply: day blocks with Copy day, Jillian-only notes folded away, sources. */
 function TripReply({ turn, current, busy }: { turn: ChatTurn; current: boolean; busy: boolean }) {
   const split = splitDraft(turn.content);
   const { client, internal } = split;
   // Only a day-by-day plan gets the plan label and Copy day; other ### replies (options, say) read as text.
-  const blocks = DAY_PLAN.test(client) ? split.blocks : [];
+  const blocks = hasDayPlan(client) ? split.blocks : [];
   const email = blocks.length ? null : splitSubject(client);
   if (email?.subject) return <EmailReply turn={turn} subject={email.subject} body={email.body} internal={internal} busy={busy} />;
   return (
@@ -93,15 +123,7 @@ function TripReply({ turn, current, busy }: { turn: ChatTurn; current: boolean; 
       {blocks.length ? (
         <>
           {client.slice(0, client.indexOf("###")).trim() && <Markdown md={client.slice(0, client.indexOf("###"))} />}
-          {blocks.map((b, i) => (
-            <div key={i} className="day">
-              <div className="card-head">
-                <h3>{b.title}</h3>
-                {!busy && <CopyButton markdown={`${b.title}\n\n${b.body}`} label="Copy day" />}
-              </div>
-              <Markdown md={b.body} />
-            </div>
-          ))}
+          <PlanDays blocks={blocks} busy={busy} />
         </>
       ) : (
         <Markdown md={client} />
@@ -132,7 +154,7 @@ export function ConversationThread({ state, mode }: { state: ChatState; mode: "t
   const bottom = useRef<HTMLDivElement>(null);
   const busy = state.phase !== "idle";
   // The newest reply that contains a day-by-day plan is the one to copy into Travefy.
-  const currentPlan = mode === "trip" ? state.turns.findLastIndex((t) => t.role === "assistant" && DAY_PLAN.test(t.content)) : -1;
+  const currentPlan = mode === "trip" ? state.turns.findLastIndex((t) => t.role === "assistant" && hasDayPlan(t.content)) : -1;
 
   // Follow the conversation only when she's already at the bottom or has just sent something, so a reply
   // finishing never drags her away from what she's reading (John, Nov 17: "struggling with the scrolling").

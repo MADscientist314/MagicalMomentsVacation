@@ -41,7 +41,7 @@ export function NewTripPage() {
         </div>
       </header>
       <main className="page narrow">
-        <TripDetailsForm initial={initial} submitLabel="Plan it" busy={busy} error={error} onSubmit={(d) => void start(d)} />
+        <TripDetailsForm initial={initial} submitLabel="Start planning" busy={busy} error={error} onSubmit={(d) => void start(d)} />
       </main>
     </>
   );

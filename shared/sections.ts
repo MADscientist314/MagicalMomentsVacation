@@ -27,6 +27,13 @@ export function splitDraft(md: string): {
   return { client, internal, blocks };
 }
 
+const DAY_PLAN = /^###\s+Day\b/m;
+
+/** A reply that holds a day-by-day plan ("### Day 1 — …"), as opposed to a chat answer. */
+export function hasDayPlan(md: string): boolean {
+  return DAY_PLAN.test(md);
+}
+
 const SUBJECT_LINE = /^\*\*Subject:\*\*\s*(.+?)\s*(?:\r?\n|$)/;
 
 export function splitSubject(client: string): { subject: string | null; body: string } {

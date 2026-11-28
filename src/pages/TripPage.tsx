@@ -13,6 +13,14 @@ import { TripFiles } from "../components/TripFiles";
 import { getConversation, updateConversation } from "../lib/api";
 import { fileStem } from "../lib/deliverableFiles";
 import { loadThread, planTrip, sendToThread, stopThread, useThread } from "../lib/threadStore";
+import { hasDayPlan } from "../../shared/sections";
+
+/** After the planner's first look at the trip, her next step is one click (John, Nov 28: "build it or go day by day?"). */
+const NEXT_STEPS = [
+  { label: "Compare a few options", text: "Let's compare a few options first." },
+  { label: "Build the whole plan", text: "Build the whole day-by-day plan for me." },
+  { label: "Go day by day", text: "Let's go day by day, starting with Day 1." },
+];
 
 const UPDATE_PLAN = "The trip details just changed (see the note above). Please send the full updated day-by-day plan using the new details.";
 
@@ -61,6 +69,9 @@ export function TripPage({ id }: { id: string }) {
 
   const d = trip.details;
   const planned = thread.turns.length > 0;
+  // Only right after the first look: the details went in, one reply came back, and there's no plan yet.
+  const choosing =
+    !busy && thread.turns.length === 2 && thread.turns[1].role === "assistant" && !hasDayPlan(thread.turns[1].content);
   const subtitle = [d.destination, d.dates, d.party].filter(Boolean).join(" · ");
 
   const saveDetails = async (details: Record<string, string>) => {
@@ -188,9 +199,9 @@ export function TripPage({ id }: { id: string }) {
           <section className="card trip-main">
             {!planned && !busy ? (
               <div className="empty">
-                <p>Ready when you are. I'll draft a day-by-day plan from the trip details.</p>
+                <p>Ready when you are. I'll take a look at the trip details, then we'll plan it together: compare options, build it all at once, or go day by day.</p>
                 <button type="button" className="btn-primary" onClick={() => planTrip(id, refresh)}>
-                  <IconSparkles size={18} aria-hidden /> Plan it
+                  <IconSparkles size={18} aria-hidden /> Start planning
                 </button>
                 {thread.error && <p className="message message-error">{thread.error}</p>}
                 {thread.notice && <p className="message message-info">{thread.notice}</p>}
@@ -198,9 +209,26 @@ export function TripPage({ id }: { id: string }) {
             ) : (
               <>
                 <ConversationThread state={thread} mode="trip" />
+                {choosing && (
+                  <div className="next-steps" role="group" aria-label="How would you like to plan it?">
+                    {NEXT_STEPS.map((s) => (
+                      <button
+                        key={s.label}
+                        type="button"
+                        className="btn-quiet"
+                        onClick={() => {
+                          const problem = sendToThread(id, s.text, refresh);
+                          if (problem) setError(problem);
+                        }}
+                      >
+                        {s.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
                 <Composer
                   busy={busy}
-                  placeholder="Ask for changes or questions… type or tap the mic"
+                  placeholder={choosing ? "Or tell me in your own words… type or tap the mic" : "Ask for changes or questions… type or tap the mic"}
                   restore={thread.restore}
                   error={thread.error}
                   notice={thread.notice}
